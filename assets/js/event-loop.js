@@ -151,6 +151,11 @@ jQuery(document).ready(function($) {
 
                 // Call the function again after AJAX success
                 initializeEventLoopScripts();
+            },
+            error: function(xhr, status, error) {
+                console.error('AJAX error: ', error);
+                $('#eightthsense_event-loop').css('filter', 'none');
+                $('#eightthsense_event-loop .loader').remove();
             }
         });
     });

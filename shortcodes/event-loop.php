@@ -38,6 +38,22 @@ class Eight_Sense_Event_Loop
             'event_loop'
         );
 		
+		// Map month numbers to slugs
+		$month_slugs = [
+			'01' => 'jan', '02' => 'feb', '03' => 'mar', '04' => 'apr',
+			'05' => 'may', '06' => 'jun', '07' => 'jul', '08' => 'aug',
+			'09' => 'sep', '10' => 'oct', '11' => 'nov', '12' => 'dec',
+		];
+		
+		// Determine current month slug
+		$current_month_numeric = current_time('m');
+		$current_month_slug = $month_slugs[$current_month_numeric];
+		
+		// If ajax_month is enabled but no upcoming or month specified, default to showing upcoming events
+		if ($atts['ajax_month'] === 'true' && empty($atts['month']) && $atts['upcoming'] !== 'true') {
+			$atts['upcoming'] = 'true';
+		}
+		
 		$current_date = current_time('Y-m-d'); // Adjusted to Y-m-d format for direct comparison
 		$args = array(
 			'post_type' => 'events',
@@ -60,7 +76,7 @@ class Eight_Sense_Event_Loop
 		if ($atts['upcoming'] === 'true') {
 			// Convert current date to match the ACF date field format
 			$current_date = current_time('d/m/Y');
-			$args['posts_per_page'] = 4; // Show only 4 upcoming
+			$args['posts_per_page'] = 3; // Show only 3 upcoming
 			$args['meta_query'] = array(
 				array(
 					'key' => 'event_book_date',
@@ -87,8 +103,7 @@ class Eight_Sense_Event_Loop
             return;
         }
 		
-		// Determine current and next month for filter
-        $current_month_numeric = current_time('m');
+// Determine next month for filter
         $current_year = current_time('Y');
         $next_month_numeric = (int)$current_month_numeric + 1;
         $next_month_year = $current_year;
@@ -99,34 +114,19 @@ class Eight_Sense_Event_Loop
             $next_month_year += 1;
         }
 
-        // Map month numbers to slugs
-        $month_slugs = [
-            '01' => 'jan', '02' => 'feb', '03' => 'mar', '04' => 'apr',
-            '05' => 'may', '06' => 'jun', '07' => 'jul', '08' => 'aug',
-            '09' => 'sep', '10' => 'oct', '11' => 'nov', '12' => 'dec',
-        ];
-
-        // Determine current and next month slugs
-        $current_month_slug = $month_slugs[$current_month_numeric];
+        // Determine next month slug
         $next_month_numeric_formatted = sprintf("%02d", $next_month_numeric); // Ensure two-digit format
         $next_month_slug = isset($month_slugs[$next_month_numeric_formatted]) ? $month_slugs[$next_month_numeric_formatted] : '';
 
         if ($atts['ajax_month'] === 'true') {
             echo '<div id="eightthsense_event-months">';
 
-            if ($atts['upcoming'] === 'true') {
-                // Show only current and next month for filtering
-                if (!empty($current_month_slug)) {
-                    echo '<span class="event-month" data-month="' . esc_attr($current_month_slug) . '">' . esc_html($current_month_slug) . '</span>';
-                }
-                if (!empty($next_month_slug)) {
-                    echo '<span class="event-month" data-month="' . esc_attr($next_month_slug) . '">' . esc_html($next_month_slug) . '</span>';
-                }
-            } else {
-                $terms = !empty($atts['months']) ? explode(',', $atts['months']) : get_terms('event_month', array('fields' => 'slug'));
-                foreach ($terms as $term) {
-                    echo '<span class="event-month" data-month="' . esc_attr($term) . '">' . esc_html($term) . '</span>';
-                }
+            // Show only current and next month for filtering
+            if (!empty($current_month_slug)) {
+                echo '<span class="event-month" data-month="' . esc_attr($current_month_slug) . '">' . esc_html($current_month_slug) . '</span>';
+            }
+            if (!empty($next_month_slug)) {
+                echo '<span class="event-month" data-month="' . esc_attr($next_month_slug) . '">' . esc_html($next_month_slug) . '</span>';
             }
             
             echo '</div>';
@@ -139,32 +139,72 @@ class Eight_Sense_Event_Loop
     {
         check_ajax_referer('event-loop-ajax-nonce', 'security');
 
-        $month = $_POST['month'];
+        $month = sanitize_text_field($_POST['month']);
+        
+        // Map month slugs to numbers
+        $month_map = [
+            'jan' => '01', 'feb' => '02', 'mar' => '03', 'apr' => '04',
+            'may' => '05', 'jun' => '06', 'jul' => '07', 'aug' => '08',
+            'sep' => '09', 'oct' => '10', 'nov' => '11', 'dec' => '12',
+        ];
+        
+        $month_num = isset($month_map[$month]) ? $month_map[$month] : '';
+        
+        // Get current date for comparison (using WordPress timezone)
+        $current_date = DateTime::createFromFormat('d/m/Y', current_time('d/m/Y'));
+        
+		// Get all events and filter in PHP
 		$args = array(
 			'post_type' => 'events',
-			'posts_per_page' => 6,
+			'posts_per_page' => 100,
 			'orderby' => 'meta_value',
 			'meta_key' => 'event_book_date',
 			'order' => 'ASC',
-			'tax_query' => array(
-				array(
-					'taxonomy' => 'event_month',
-					'field' => 'slug',
-					'terms' => $month,
-				),
-			),
 		);
+		
         $events_query = new WP_Query($args);
         ob_start();
+        
+        $upcoming_events = array();
+        
         if ($events_query->have_posts()) {
             while ($events_query->have_posts()) {
                 $events_query->the_post();
-                include EIGHTHSENSE_PLUGIN_PATH . 'templates/event-loop-design.php';
+                
+                // Get the event date and filter for upcoming events in the selected month
+                $event_date_str = get_field('event_book_date');
+                if ($event_date_str) {
+                    // Parse date in DD/MM/YYYY format
+                    $event_date = DateTime::createFromFormat('d/m/Y', $event_date_str);
+                    
+                    // Check if date is valid and in the correct month and is upcoming
+                    if ($event_date) {
+                        $event_month = $event_date->format('m');
+                        
+                        // Match month and check if event is today or in the future
+                        if ($event_month === $month_num && $event_date >= $current_date) {
+                            $upcoming_events[] = get_the_ID();
+                        }
+                    }
+                }
             }
             wp_reset_postdata();
+            
+            // Now display only upcoming events
+            if (!empty($upcoming_events)) {
+                foreach ($upcoming_events as $event_id) {
+                    $post = get_post($event_id);
+                    setup_postdata($post);
+                    include EIGHTHSENSE_PLUGIN_PATH . 'templates/event-loop-design.php';
+                }
+                wp_reset_postdata();
+            } else {
+                echo '<span class="no-event-found">No upcoming events found for ' . esc_html($month) . '.</span>';
+            }
         } else {
             echo '<span class="no-event-found">No events found.</span>';
         }
+        
         wp_die();
     }
 }

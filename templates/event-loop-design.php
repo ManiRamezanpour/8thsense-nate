@@ -12,8 +12,8 @@ if (function_exists('get_field')) {
     $event_title = get_the_title();
     $event_permalink = get_permalink();
     $event_excerpt = get_the_excerpt();
-	
-	$base_url = site_url('reservation');
+
+    $base_url = site_url('reservation');
 
     // Initialize query parameters array
     $query_params = array();
@@ -22,10 +22,10 @@ if (function_exists('get_field')) {
     $event_reserve_date = get_field('event_book_date');
     $event_reserve_custom_text = get_field('event_book_custom_text');
     $event_reserve_area = get_field('event_reserve_item');
-	
-	$dateObject = DateTime::createFromFormat('d/m/Y', $event_reserve_date);
-	
-	 // German days of the week
+
+    $dateObject = DateTime::createFromFormat('d/m/Y', $event_reserve_date);
+
+    // German days of the week
     $german_days = [
         0 => 'Sonntag', // Sunday
         1 => 'Montag',  // Monday
@@ -35,8 +35,8 @@ if (function_exists('get_field')) {
         5 => 'Freitag', // Friday
         6 => 'Samstag', // Saturday
     ];
-	
-	if ($dateObject) {
+
+    if ($dateObject) {
         // Get the day of the week in German
         $day_of_week = $dateObject->format('w');
         $event_day_german = $german_days[$day_of_week];
@@ -50,10 +50,10 @@ if (function_exists('get_field')) {
     }
     if ($event_reserve_date) {
 
-		if ($dateObject) {
-			$query_params['date'] = $dateObject->format('d.m.Y');
-		}
-	}
+        if ($dateObject) {
+            $query_params['date'] = $dateObject->format('d.m.Y');
+        }
+    }
     if ($event_reserve_custom_text) {
         $query_params['custom_text'] = $event_reserve_custom_text;
     }
@@ -72,7 +72,7 @@ if (function_exists('get_field')) {
     }
 
     $thumbnail_url = has_post_thumbnail() ? get_the_post_thumbnail_url(get_the_ID(), 'full') : EIGHTHSENSE_PLUGIN_URL . 'assets/img/Rectangle-70.png';
-	
+
     $formatted_event_reserve_date = $dateObject ? $dateObject->format('d.m') : '';
 ?>
     <article class="event-item">
@@ -135,6 +135,17 @@ if (function_exists('get_field')) {
             </svg>
         </span>
     </article>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const eventPreviews = document.querySelectorAll('.event-preview');
+            eventPreviews.forEach(function(element) {
+                const backgroundUrl = element.getAttribute('data-background-image');
+                if (backgroundUrl) {
+                    element.style.backgroundImage = 'url("' + backgroundUrl + '")';
+                }
+            });
+        });
+    </script>
 <?php
 } // End ACF check
 ?>
